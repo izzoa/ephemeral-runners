@@ -283,3 +283,7 @@ packages and runner install succeed on `linode/ubuntu24.04` end to end, and that
 registered just-in-time runner carries only its own label, and that the `docker-compose-v2`
 package installs next to `docker.io` on that image. The first live run is the test of all of
 these.
+
+## License
+
+[MIT](LICENSE).
