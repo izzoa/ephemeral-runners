@@ -1,0 +1,41 @@
+name: Choose runner target
+description: >-
+  Decide whether a run uses GitHub-hosted runners or single-use Linode runners.
+  Pull requests (forks included), Dependabot, branch and tag deletions and every
+  event other than push and workflow_dispatch always get GitHub-hosted runners.
+
+inputs:
+  request:
+    description: The run's manual choice (the workflow_dispatch input), `github` or `linode`.
+    required: false
+    default: ''
+  default:
+    description: The default target for pushes, usually a repository variable. `github` or `linode`.
+    required: false
+    default: ''
+  trailer-key:
+    description: >-
+      The key of a line of its own in the pushed tip commit message, written
+      `<key>: github` or `<key>: linode`, that picks the target for that push.
+    required: false
+    default: CI-Runner
+
+outputs:
+  target:
+    description: '`github` or `linode`.'
+    value: ${{ steps.pick.outputs.target }}
+
+runs:
+  using: composite
+  steps:
+    - id: pick
+      shell: bash
+      env:
+        ER_EVENT: ${{ github.event_name }}
+        ER_ACTOR: ${{ github.actor }}
+        ER_DELETED: ${{ github.event.deleted }}
+        ER_MESSAGE: ${{ github.event.head_commit.message }}
+        ER_REQUEST: ${{ inputs.request }}
+        ER_DEFAULT: ${{ inputs.default }}
+        ER_TRAILER_KEY: ${{ inputs.trailer-key }}
+      run: exec python3 "${{ github.action_path }}/../ephemeral_runners.py" choose

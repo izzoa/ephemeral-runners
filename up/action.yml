@@ -1,0 +1,119 @@
+name: Provision single-use runners
+description: >-
+  Create one fresh Linode VM per job, each running a just-in-time GitHub runner that
+  accepts exactly one job, and wait until all of them are online. Pair with the
+  `down` action in a final `if: always()` job and schedule `reap` as a backstop.
+
+inputs:
+  jobs:
+    description: >-
+      Job names, one VM each, separated by spaces or newlines. Keep them simple
+      (`quality e2e`): they are the keys of the `labels` output.
+    required: true
+  linode-token:
+    description: Linode API token with Linodes read/write. Use a dedicated Linode account.
+    required: true
+  github-token:
+    description: >-
+      Fine-grained token for THIS repository with Administration read/write, used only
+      to register and remove runners.
+    required: true
+  api-token:
+    description: Low-privilege token for the public runner-release lookup.
+    required: false
+    default: ${{ github.token }}
+  firewall-id:
+    description: Linode Cloud Firewall id (a firewall that drops all inbound traffic). Required unless allow-no-firewall.
+    required: false
+    default: ''
+  allow-no-firewall:
+    description: Create VMs that are open to the internet. Not recommended.
+    required: false
+    default: 'false'
+  region:
+    description: Linode region. Must support the Metadata service and Cloud Firewalls.
+    required: false
+    default: us-sea
+  type:
+    description: Linode plan.
+    required: false
+    default: g6-standard-4
+  image:
+    description: Linode image. Must support cloud-init.
+    required: false
+    default: linode/ubuntu24.04
+  packages:
+    description: Extra apt packages, space separated.
+    required: false
+    default: ''
+  registry-mirror:
+    description: >-
+      Optional https URL of a Docker registry mirror, to avoid anonymous Docker Hub
+      pull limits. Adds a third party to your image supply chain.
+    required: false
+    default: ''
+  runner-version:
+    description: Pin the actions/runner version (for example 2.339.0). Empty means the latest release.
+    required: false
+    default: ''
+  max-age-minutes:
+    description: >-
+      How long these VMs may live before ANY reaper deletes them (15 to 10080). Set it
+      above your longest job plus provisioning time.
+    required: false
+    default: '120'
+  max-vms:
+    description: Refuse to start when this many tagged VMs already exist in the Linode account.
+    required: false
+    default: '12'
+  online-timeout-seconds:
+    description: How long to wait for all runners to register.
+    required: false
+    default: '600'
+  allow-extra-labels:
+    description: Accept runners that carry labels besides their own unique one (such VMs can be claimed by other jobs).
+    required: false
+    default: 'false'
+  tag:
+    description: >-
+      Linode tag that marks VMs owned by this tool. Reapers only touch VMs with it, so
+      use the same value in the `reap` action. Must not start with `ttl-` or `run-`.
+    required: false
+    default: ephemeral-runner
+
+outputs:
+  labels:
+    description: >-
+      JSON object mapping each job name to its runner label, for example
+      `{"quality":"er-123-456-1-a1b2c3-quality"}`. Empty when this step did not run.
+    value: ${{ steps.up.outputs.labels }}
+  attempt:
+    description: The run attempt these runners belong to. Compare it with `github.run_attempt`.
+    value: ${{ steps.up.outputs.attempt }}
+
+runs:
+  using: composite
+  steps:
+    - id: up
+      shell: bash
+      env:
+        ER_JOBS: ${{ inputs.jobs }}
+        ER_LINODE_TOKEN: ${{ inputs.linode-token }}
+        ER_GITHUB_TOKEN: ${{ inputs.github-token }}
+        ER_API_TOKEN: ${{ inputs.api-token }}
+        ER_FIREWALL_ID: ${{ inputs.firewall-id }}
+        ER_ALLOW_NO_FIREWALL: ${{ inputs.allow-no-firewall }}
+        ER_REGION: ${{ inputs.region }}
+        ER_TYPE: ${{ inputs.type }}
+        ER_IMAGE: ${{ inputs.image }}
+        ER_PACKAGES: ${{ inputs.packages }}
+        ER_REGISTRY_MIRROR: ${{ inputs.registry-mirror }}
+        ER_RUNNER_VERSION: ${{ inputs.runner-version }}
+        ER_MAX_AGE_MINUTES: ${{ inputs.max-age-minutes }}
+        ER_MAX_VMS: ${{ inputs.max-vms }}
+        ER_ONLINE_TIMEOUT_SECONDS: ${{ inputs.online-timeout-seconds }}
+        ER_ALLOW_EXTRA_LABELS: ${{ inputs.allow-extra-labels }}
+        ER_TAG: ${{ inputs.tag }}
+      # exec: Python becomes the step's own process, so a cancel or timeout signal
+      # reaches it and it can delete what it created before exiting.
+      run: exec python3 "${{ github.action_path }}/../ephemeral_runners.py" up

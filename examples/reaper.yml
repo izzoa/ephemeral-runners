@@ -1,0 +1,25 @@
+# Safety net: deletes runner VMs that outlived their time to live (a VM that a run's own
+# cleanup job missed) and cancels the run that was waiting for it. Scheduled workflows
+# run only from the default branch, and GitHub disables them in a public repository after
+# 60 days without repository activity.
+name: Ephemeral runners reaper
+
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write # lets the reaper cancel runs whose VM expired
+    steps:
+      - uses: izzoa/ephemeral-runners/reap@<sha> # v0.1.0
+        with:
+          linode-token: ${{ secrets.LINODE_TOKEN }}
+          github-token: ${{ github.token }}

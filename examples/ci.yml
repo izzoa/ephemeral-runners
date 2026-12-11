@@ -1,0 +1,111 @@
+# Example consumer workflow: build and test on GitHub-hosted runners by default, or on
+# single-use Linode runners when asked. Pin every `uses:` of this repository to a full
+# commit SHA (shown as <sha>); the trailing comment is for humans.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Where to run this build
+        type: choice
+        options: [github, linode]
+        default: github
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  choose:
+    name: choose runner target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      target: ${{ steps.pick.outputs.target }}
+    steps:
+      - id: pick
+        uses: izzoa/ephemeral-runners/choose@<sha> # v0.1.0
+        with:
+          request: ${{ inputs.runner }}
+          default: ${{ vars.CI_RUNNER }}
+
+  # Always runs, so the jobs below are never skipped by accident. It only provisions
+  # when the target is linode; otherwise its outputs stay empty.
+  runners:
+    name: provision single-use runners
+    needs: choose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      attempt: ${{ steps.up.outputs.attempt }}
+      labels: ${{ steps.up.outputs.labels }}
+    steps:
+      - id: up
+        if: needs.choose.outputs.target == 'linode'
+        uses: izzoa/ephemeral-runners/up@<sha> # v0.1.0
+        with:
+          jobs: test lint
+          linode-token: ${{ secrets.LINODE_TOKEN }}
+          github-token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          firewall-id: ${{ vars.LINODE_FIREWALL_ID }}
+          region: ${{ vars.LINODE_REGION }}
+
+  test:
+    needs: runners
+    runs-on: ${{ needs.runners.outputs.attempt == github.run_attempt && fromJSON(needs.runners.outputs.labels || '{}').test || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          # Loopback only: a VM with a public address must not publish this to the internet.
+          - 127.0.0.1:6379:6379
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test
+
+  lint:
+    needs: runners
+    runs-on: ${{ needs.runners.outputs.attempt == github.run_attempt && fromJSON(needs.runners.outputs.labels || '{}').lint || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: make lint
+
+  runners-cleanup:
+    name: delete single-use runners
+    needs: [choose, runners, test, lint]
+    # always(): a failed or cancelled run must still delete its VMs.
+    if: ${{ always() && needs.choose.outputs.target == 'linode' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: izzoa/ephemeral-runners/down@<sha> # v0.1.0
+        with:
+          linode-token: ${{ secrets.LINODE_TOKEN }}
+          github-token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+
+  # Require ONLY this job in branch protection. If `choose` or `runners` fails, the jobs
+  # above are skipped, and GitHub reports a skipped job as successful.
+  ci-result:
+    name: CI result
+    needs: [choose, runners, test, lint]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "choose=$CHOOSE runners=$RUNNERS test=$TEST lint=$LINT"
+          [ "$CHOOSE$RUNNERS$TEST$LINT" = "successsuccesssuccesssuccess" ]
+        env:
+          CHOOSE: ${{ needs.choose.result }}
+          RUNNERS: ${{ needs.runners.result }}
+          TEST: ${{ needs.test.result }}
+          LINT: ${{ needs.lint.result }}

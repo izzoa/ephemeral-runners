@@ -1,0 +1,21 @@
+name: Delete single-use runners
+description: >-
+  Delete every VM and leftover runner that belongs to this workflow run. Run it in a
+  final job with `if: always()` so failed and cancelled runs clean up too.
+
+inputs:
+  linode-token:
+    description: Linode API token with Linodes read/write.
+    required: true
+  github-token:
+    description: Fine-grained token for THIS repository with Administration read/write.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ER_LINODE_TOKEN: ${{ inputs.linode-token }}
+        ER_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: exec python3 "${{ github.action_path }}/../ephemeral_runners.py" down

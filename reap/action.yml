@@ -1,0 +1,36 @@
+name: Reap expired runner VMs
+description: >-
+  Safety net, meant for a schedule: delete VMs whose time to live has run out (the
+  `ttl-N` tag written by `up`), and cancel this repository's workflow run that was
+  waiting on such a VM. A powered-off Linode is still billed, so leftovers cost money.
+
+inputs:
+  linode-token:
+    description: Linode API token with Linodes read/write. Without it nothing happens.
+    required: true
+  github-token:
+    description: >-
+      Optional. Pass the workflow's own token (the github.token context value) and grant
+      the job `permissions: actions: write`, so runs stuck waiting for a deleted VM are
+      cancelled instead of queueing for a day.
+    required: false
+    default: ''
+  default-ttl-minutes:
+    description: Lifetime for tagged VMs that carry no `ttl-N` tag.
+    required: false
+    default: '120'
+  tag:
+    description: Must match the `tag` given to `up`, or the reaper will not see those VMs.
+    required: false
+    default: ephemeral-runner
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ER_LINODE_TOKEN: ${{ inputs.linode-token }}
+        ER_GITHUB_TOKEN: ${{ inputs.github-token }}
+        ER_DEFAULT_TTL_MINUTES: ${{ inputs.default-ttl-minutes }}
+        ER_TAG: ${{ inputs.tag }}
+      run: exec python3 "${{ github.action_path }}/../ephemeral_runners.py" reap
