@@ -31,7 +31,7 @@ jobs:
       target: ${{ steps.pick.outputs.target }}
     steps:
       - id: pick
-        uses: izzoa/ephemeral-runners/choose@<sha> # v0.1.0
+        uses: izzoa/linode-ephemeral-runners/choose@<sha> # v0.1.0
         with:
           request: ${{ inputs.runner }}
           default: ${{ vars.CI_RUNNER }}
@@ -49,7 +49,7 @@ jobs:
     steps:
       - id: up
         if: needs.choose.outputs.target == 'linode'
-        uses: izzoa/ephemeral-runners/up@<sha> # v0.1.0
+        uses: izzoa/linode-ephemeral-runners/up@<sha> # v0.1.0
         with:
           jobs: test lint
           linode-token: ${{ secrets.LINODE_TOKEN }}
@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: izzoa/ephemeral-runners/down@<sha> # v0.1.0
+      - uses: izzoa/linode-ephemeral-runners/down@<sha> # v0.1.0
         with:
           linode-token: ${{ secrets.LINODE_TOKEN }}
           github-token: ${{ secrets.RUNNER_ADMIN_TOKEN }}

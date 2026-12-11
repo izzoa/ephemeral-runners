@@ -38,7 +38,7 @@ from urllib.parse import urlsplit
 
 GITHUB_API = "https://api.github.com"
 LINODE_API = "https://api.linode.com/v4"
-USER_AGENT = "ephemeral-runners"
+USER_AGENT = "linode-ephemeral-runners"
 RUNNER_DIR = "/opt/actions-runner"
 RUNNER_GROUP_ID = 1  # "Default": the only group a user-owned repository has.
 

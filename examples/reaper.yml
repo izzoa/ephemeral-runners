@@ -19,7 +19,7 @@ jobs:
     permissions:
       actions: write # lets the reaper cancel runs whose VM expired
     steps:
-      - uses: izzoa/ephemeral-runners/reap@<sha> # v0.1.0
+      - uses: izzoa/linode-ephemeral-runners/reap@<sha> # v0.1.0
         with:
           linode-token: ${{ secrets.LINODE_TOKEN }}
           github-token: ${{ github.token }}

@@ -1,4 +1,4 @@
-# ephemeral-runners
+# linode-ephemeral-runners
 
 Single-use GitHub Actions runners on Linode: every job gets a brand-new VM and a
 just-in-time runner that accepts exactly one job, and the VM is deleted afterwards.
